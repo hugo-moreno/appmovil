@@ -1,0 +1,32 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, Image, Linking, Alert } from 'react-native';
+import axios from 'axios';
+import { Ionicons } from '@expo/vector-icons';
+import { endpoints, avatarUrl } from '../config/api';
+import { colors } from '../theme/colors';
+import { useAuth } from '../context/AuthContext';
+
+export default function AvancesProyectoScreen({ route, navigation }: any) {
+  const { proyecto } = route.params;
+  const { token, user } = useAuth();
+  const [avances,setAvances]=useState<any[]>([]); const [loading,setLoading]=useState(true); const [refreshing,setRefreshing]=useState(false);
+  const esFreelancer = Number(proyecto.freelancer_id) === Number(user?.id);
+  const cargar=useCallback(async()=>{try{const r=await axios.get(endpoints.projectUpdatesFor(proyecto.id),{headers:{Authorization:`Bearer ${token}`}});setAvances(r.data.avances||[])}catch(e:any){Alert.alert('Error',e.response?.data?.error||'No se pudieron cargar los avances')}finally{setLoading(false);setRefreshing(false)}},[proyecto.id,token]);
+  useEffect(()=>{cargar()},[cargar]);
+  const abrir=(ruta:string)=>Linking.openURL(endpoints.projectUpdateFile(ruta)).catch(()=>Alert.alert('Error','No se pudo abrir el archivo'));
+  const imagen=(ruta:string)=>/\.(jpg|jpeg|png|gif|webp)$/i.test(ruta);
+  return <View style={styles.container}>
+    <View style={styles.header}><TouchableOpacity onPress={()=>navigation.goBack()}><Ionicons name="arrow-back" size={23} color={colors.foreground}/></TouchableOpacity><Text style={styles.headerTitle}>Avances del proyecto</Text><TouchableOpacity onPress={cargar}><Ionicons name="refresh" size={22} color={colors.primary}/></TouchableOpacity></View>
+    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);cargar()}}/>}>
+      <View style={styles.projectCard}><Text style={styles.projectTitle}>{proyecto.service_title||proyecto.title||'Proyecto'}</Text><Text style={styles.projectMeta}>{avances.length} avance{avances.length===1?'':'s'} publicado{avances.length===1?'':'s'}</Text></View>
+      {esFreelancer && proyecto.status === 'in_progress' && <TouchableOpacity style={styles.addBtn} onPress={()=>navigation.navigate('AgregarAvance',{proyecto})}><Ionicons name="add-circle-outline" size={20} color={colors.white}/><Text style={styles.addTxt}>Agregar nuevo avance</Text></TouchableOpacity>}
+      {loading?<ActivityIndicator color={colors.primary} style={{marginTop:40}}/>:avances.length===0?<View style={styles.empty}><Ionicons name="clipboard-outline" size={42} color={colors.mutedForeground}/><Text style={styles.emptyTitle}>Todavía no hay avances</Text><Text style={styles.emptySub}>{esFreelancer?'Publica el primer progreso para mantener informado al cliente.':'El freelancer aún no ha publicado actualizaciones.'}</Text></View>:avances.map((a,i)=><View key={a.id} style={styles.timelineRow}>
+        <View style={styles.timelineRail}><View style={styles.dot}/>{i<avances.length-1&&<View style={styles.line}/>}</View>
+        <View style={styles.updateCard}><View style={styles.authorRow}>{a.freelancer_avatar?<Image source={{uri:avatarUrl(a.freelancer_avatar)!}} style={styles.avatar}/>:<View style={[styles.avatar,styles.avatarFallback]}><Text style={styles.avatarTxt}>{a.freelancer_first_name?.[0]||'F'}</Text></View>}<View style={{flex:1}}><Text style={styles.updateTitle}>{a.titulo}</Text><Text style={styles.date}>{new Date(a.created_at).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'})}</Text></View></View><Text style={styles.description}>{a.descripcion}</Text>
+          {(a.archivos||[]).length>0&&<View style={styles.files}>{a.archivos.map((f:string,idx:number)=>imagen(f)?<TouchableOpacity key={idx} onPress={()=>abrir(f)}><Image source={{uri:endpoints.projectUpdateFile(f)}} style={styles.fileImage}/></TouchableOpacity>:<TouchableOpacity key={idx} style={styles.fileBtn} onPress={()=>abrir(f)}><Ionicons name="document-text-outline" size={20} color={colors.primary}/><Text style={styles.fileTxt} numberOfLines={1}>Abrir archivo</Text></TouchableOpacity>)}</View>}
+        </View></View>)}
+      <View style={{height:30}}/>
+    </ScrollView>
+  </View>
+}
+const styles=StyleSheet.create({container:{flex:1,backgroundColor:colors.background},header:{paddingTop:56,paddingHorizontal:18,paddingBottom:16,borderBottomWidth:1,borderBottomColor:colors.border,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},headerTitle:{fontSize:17,fontWeight:'800',color:colors.foreground},content:{padding:18},projectCard:{backgroundColor:colors.accent,padding:16,borderRadius:14,marginBottom:14},projectTitle:{fontSize:17,fontWeight:'800',color:colors.foreground},projectMeta:{fontSize:12,color:colors.mutedForeground,marginTop:5},addBtn:{backgroundColor:colors.primary,borderRadius:11,padding:14,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8,marginBottom:20},addTxt:{color:colors.white,fontWeight:'800'},empty:{alignItems:'center',paddingVertical:60,paddingHorizontal:20},emptyTitle:{fontSize:17,fontWeight:'800',color:colors.foreground,marginTop:12},emptySub:{fontSize:13,color:colors.mutedForeground,textAlign:'center',marginTop:7,lineHeight:19},timelineRow:{flexDirection:'row'},timelineRail:{width:26,alignItems:'center'},dot:{width:12,height:12,borderRadius:6,backgroundColor:colors.primary,marginTop:20},line:{width:2,flex:1,backgroundColor:colors.border},updateCard:{flex:1,backgroundColor:colors.card,borderRadius:13,padding:15,marginBottom:14,shadowColor:'#000',shadowOpacity:.05,shadowRadius:5,elevation:1},authorRow:{flexDirection:'row',alignItems:'center',gap:10},avatar:{width:38,height:38,borderRadius:19},avatarFallback:{backgroundColor:colors.primary,alignItems:'center',justifyContent:'center'},avatarTxt:{color:colors.white,fontWeight:'800'},updateTitle:{fontSize:15,fontWeight:'800',color:colors.foreground},date:{fontSize:11,color:colors.mutedForeground,marginTop:2},description:{fontSize:14,color:colors.foreground,lineHeight:20,marginTop:13},files:{marginTop:12,gap:9},fileImage:{width:'100%',height:185,borderRadius:10,backgroundColor:colors.muted},fileBtn:{borderWidth:1,borderColor:colors.border,borderRadius:9,padding:12,flexDirection:'row',alignItems:'center',gap:8},fileTxt:{fontSize:13,fontWeight:'700',color:colors.primary,flex:1}});
